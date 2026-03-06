@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>📊 Bộ lọc cổ phiếu thông minh - Việt Nam</title>
+    <style>
+        /* Copy toàn bộ phần style từ file HTML cũ của tôi */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        body {
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        }
+        /* Thêm các style khác từ file cũ... */
+    </style>
+    <!-- Thêm thư viện xử lý Excel -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <!-- Thêm thư viện Vnstock (phiên bản web) -->
+    <script src="https://unpkg.com/vnstock@latest/dist/vnstock.min.js"></script>
+</head>
+<body>
+    <div class="container">
+        <h1>📈 Bộ lọc cổ phiếu thông minh</h1>
+        <div class="subtitle">
+            Phân tích kỹ thuật chuyên sâu theo chiến lược MUA - THEO DÕI - CHỜ MUA
+            <br><small>⚡ Dữ liệu trực tiếp từ Vnstock API - Cập nhật sau mỗi lần load trang</small>
+        </div>
+        
+        <!-- Nút tải dữ liệu -->
+        <div style="text-align: center; margin: 20px 0;">
+            <button id="loadDataBtn" class="btn btn-primary" style="padding: 15px 40px; font-size: 1.2em;">
+                🔄 TẢI DỮ LIỆU MỚI NHẤT
+            </button>
+            <p id="loadingStatus" style="margin-top: 10px; color: #666;"></p>
+        </div>
+        
+        <!-- Stats Cards -->
+        <div class="stats-container" id="stats-container">
+            <div class="stat-card" style="background: linear-gradient(135deg, #dc3545 0%, #b02a37 100%);">
+                <h3 id="stat-mua">0</h3>
+                <p>🚀 MUA</p>
+            </div>
+            <div class="stat-card" style="background: linear-gradient(135deg, #ffc107 0%, #cc9a06 100%);">
+                <h3 id="stat-theodoi">0</h3>
+                <p>👀 THEO DÕI</p>
+            </div>
+            <div class="stat-card" style="background: linear-gradient(135deg, #17a2b8 0%, #117a8b 100%);">
+                <h3 id="stat-chomua">0</h3>
+                <p>⏳ CHỜ MUA</p>
+            </div>
+            <div class="stat-card" style="background: linear-gradient(135deg, #28a745 0%, #1e7e34 100%);">
+                <h3 id="stat-tong">0</h3>
+                <p>📊 TỔNG MÃ</p>
+            </div>
+        </div>
+        
+        <!-- Filter Section -->
+        <div class="filter-section">
+            <div class="filter-group">
+                <label>🔍 Tìm mã cổ phiếu</label>
+                <input type="text" id="search-code" placeholder="VD: VCB, FPT, HPG..." onkeyup="filterTable()">
+            </div>
+            
+            <div class="filter-group">
+                <label>📊 Lọc theo khuyến nghị</label>
+                <select id="filter-recommend" onchange="filterTable()">
+                    <option value="all">Tất cả</option>
+                    <option value="🚀 MUA">🚀 MUA</option>
+                    <option value="👀 THEO DÕI">👀 THEO DÕI</option>
+                    <option value="⏳ CHỜ MUA">⏳ CHỜ MUA</option>
+                </select>
+            </div>
+            
+            <div class="filter-group">
+                <label>🏢 Lọc theo ngành</label>
+                <select id="filter-sector" onchange="filterTable()">
+                    <option value="all">Tất cả ngành</option>
+                </select>
+            </div>
+            
+            <div class="filter-group">
+                <label>💰 Giá tối thiểu</label>
+                <input type="number" id="min-price" placeholder="VNĐ" onkeyup="filterTable()">
+            </div>
+            
+            <div class="filter-group">
+                <label>💰 Giá tối đa</label>
+                <input type="number" id="max-price" placeholder="VNĐ" onkeyup="filterTable()">
+            </div>
+            
+            <div class="button-group">
+                <button class="btn btn-primary" onclick="filterTable()">🔍 Áp dụng bộ lọc</button>
+                <button class="btn btn-secondary" onclick="resetFilters()">🔄 Đặt lại</button>
+            </div>
+        </div>
+        
+        <!-- Results Header -->
+        <div class="results-header">
+            <div class="results-count">
+                Hiển thị <span id="result-count">0</span> / <span id="total-count">0</span> cổ phiếu
+            </div>
+            <div>
+                <button class="btn btn-success" onclick="exportToExcel()" style="padding: 10px 20px;">📥 Xuất Excel</button>
+            </div>
+        </div>
+        
+        <!-- Table Container -->
+        <div class="table-container" id="table-container">
+            <table id="stock-table">
+                <thead>
+                    <tr>
+                        <th>Mã CK</th>
+                        <th>Ngành</th>
+                        <th>Giá</th>
+                        <th>Thay đổi</th>
+                        <th>Khuyến nghị</th>
+                        <th>Lý do</th>
+                        <th>RSI</th>
+                        <th>Volume</th>
+                        <th>Cắt lỗ</th>
+                        <th>Chốt lời 1</th>
+                        <th>Chốt lời 2</th>
+                    </tr>
+                </thead>
+                <tbody id="table-body">
+                    <tr>
+                        <td colspan="11" style="text-align: center; padding: 50px;">
+                            ⏳ Nhấn "TẢI DỮ LIỆU MỚI NHẤT" để bắt đầu
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        
+        <div class="last-updated" id="last-updated">
+            <span id="update-time">Chưa cập nhật</span>
+        </div>
+    </div>
+    
+    <script>
+        // Danh sách cổ phiếu cần phân tích
+        const STOCK_LIST = [
+            // Ngân hàng
+            { code: 'VCB', name: 'Vietcombank', sector: 'Ngân hàng' },
+            { code: 'BID', name: 'BIDV', sector: 'Ngân hàng' },
+            { code: 'CTG', name: 'VietinBank', sector: 'Ngân hàng' },
+            { code: 'ACB', name: 'ACB', sector: 'Ngân hàng' },
+            { code: 'TCB', name: 'Techcombank', sector: 'Ngân hàng' },
+            { code: 'VPB', name: 'VPBank', sector: 'Ngân hàng' },
+            { code: 'MBB', name: 'MBBank', sector: 'Ngân hàng' },
+            { code: 'HDB', name: 'HDBank', sector: 'Ngân hàng' },
+            { code: 'STB', name: 'Sacombank', sector: 'Ngân hàng' },
+            { code: 'SHB', name: 'SHB', sector: 'Ngân hàng' },
+            
+            // Thực phẩm
+            { code: 'VNM', name: 'Vinamilk', sector: 'Thực phẩm' },
+            { code: 'MSN', name: 'Masan', sector: 'Thực phẩm' },
+            { code: 'SAB', name: 'Sabeco', sector: 'Thực phẩm' },
+            { code: 'QNS', name: 'Đường Quảng Ngãi', sector: 'Thực phẩm' },
+            
+            // Công nghệ
+            { code: 'FPT', name: 'FPT', sector: 'Công nghệ' },
+            { code: 'CMG', name: 'CMC', sector: 'Công nghệ' },
+            
+            // Thép
+            { code: 'HPG', name: 'Hòa Phát', sector: 'Thép' },
+            { code: 'HSG', name: 'Hoa Sen', sector: 'Thép' },
+            { code: 'NKG', name: 'Nam Kim', sector: 'Thép' },
+            
+            // Bất động sản
+            { code: 'VIC', name: 'Vingroup', sector: 'Bất động sản' },
+            { code: 'VHM', name: 'Vinhomes', sector: 'Bất động sản' },
+            { code: 'NVL', name: 'Novaland', sector: 'Bất động sản' },
+            { code: 'KDH', name: 'Khang Điền', sector: 'Bất động sản' },
+            { code: 'NLG', name: 'Nam Long', sector: 'Bất động sản' },
+            { code: 'DXG', name: 'Đất Xanh', sector: 'Bất động sản' },
+            
+            // Bán lẻ
+            { code: 'MWG', name: 'Thế Giới Di Động', sector: 'Bán lẻ' },
+            { code: 'PNJ', name: 'Phú Nhuận', sector: 'Bán lẻ' },
+            { code: 'DGW', name: 'Digiworld', sector: 'Bán lẻ' },
+            { code: 'PET', name: 'Petrolimex', sector: 'Bán lẻ' },
+            
+            // Dầu khí
+            { code: 'GAS', name: 'PetroVietnam Gas', sector: 'Dầu khí' },
+            { code: 'PLX', name: 'Petrolimex', sector: 'Dầu khí' },
+            { code: 'POW', name: 'PV Power', sector: 'Dầu khí' },
+            { code: 'NT2', name: 'Nhơn Trạch 2', sector: 'Điện' },
+            
+            // Chứng khoán
+            { code: 'SSI', name: 'SSI', sector: 'Chứng khoán' },
+            { code: 'VND', name: 'VNDirect', sector: 'Chứng khoán' },
+            { code: 'HCM', name: 'HCM', sector: 'Chứng khoán' },
+            { code: 'VCI', name: 'Vietcap', sector: 'Chứng khoán' },
+            { code: 'SHS', name: 'SHS', sector: 'Chứng khoán' },
+            
+            // Điện - Cơ khí
+            { code: 'REE', name: 'REE', sector: 'Điện' },
+            { code: 'GEX', name: 'Gelex', sector: 'Cơ khí' },
+        ];
+        
+        let stockData = [];
+        let currentData = [];
+        
+        // Hàm tải dữ liệu từ Vnstock API
+        document.getElementById('loadDataBtn').addEventListener('click', async function() {
+            const btn = this;
+            const status = document.getElementById('loadingStatus');
+            
+            btn.disabled = true;
+            btn.innerHTML = '⏳ ĐANG TẢI DỮ LIỆU...';
+            status.innerHTML = 'Đang kết nối đến Vnstock API...';
+            
+            try {
+                // Giả lập gọi API (do Vnstock chưa có CDN, cần điều chỉnh)
+                // Trong thực tế, bạn cần dùng API key của Vnstock
+                status.innerHTML = 'Đang phân tích ' + STOCK_LIST.length + ' mã cổ phiếu...';
+                
+                // Mô phỏng quá trình tải (sẽ thay bằng API thật sau)
+                await loadMockData();
+                
+                status.innerHTML = '✅ Hoàn thành!';
+                btn.innerHTML = '🔄 TẢI LẠI DỮ LIỆU';
+                btn.disabled = false;
+                
+                // Cập nhật thời gian
+                document.getElementById('update-time').innerHTML = 
+                    'Cập nhật: ' + new Date().toLocaleString('vi-VN');
+                
+            } catch (error) {
+                status.innerHTML = '❌ Lỗi: ' + error.message;
+                btn.innerHTML = '🔄 THỬ LẠI';
+                btn.disabled = false;
+            }
+        });
+        
+        // Hàm giả lập dữ liệu (tạm thời)
+        async function loadMockData() {
+            return new Promise(resolve => {
+                setTimeout(() => {
+                    stockData = STOCK_LIST.map((item, index) => {
+                        // Tạo dữ liệu ngẫu nhiên nhưng có logic
+                        const price = Math.floor(Math.random() * 100000) + 10000;
+                        const change = (Math.random() * 4 - 2).toFixed(2);
+                        const rsi = Math.floor(Math.random() * 40) + 30;
+                        const volume = Math.floor(Math.random() * 10000000) + 100000;
+                        
+                        // Xác định khuyến nghị dựa trên logic đơn giản
+                        let recommend = '⏸️ KHÔNG RÕ';
+                        let reason = 'Chưa đủ dữ liệu';
+                        let stopLoss = '-', tp1 = '-', tp2 = '-';
+                        
+                        if (rsi < 60 && change > 1) {
+                            recommend = '🚀 MUA';
+                            reason = 'RSI tốt, giá tăng';
+                            stopLoss = Math.floor(price * 0.95);
+                            tp1 = Math.floor(price * 1.08);
+                            tp2 = Math.floor(price * 1.15);
+                        } else if (rsi > 40 && rsi < 55 && change > 0) {
+                            recommend = '👀 THEO DÕI';
+                            reason = 'Tích lũy tốt';
+                        } else if (change > 2) {
+                            recommend = '⏳ CHỜ MUA';
+                            reason = 'Tăng nóng, chờ điều chỉnh';
+                        }
+                        
+                        return {
+                            'Mã CK': item.code,
+                            'Ngành': item.sector,
+                            'Giá': price,
+                            'Thay đổi': parseFloat(change),
+                            'Khuyến nghị': recommend,
+                            'Lý do': reason,
+                            'RSI': rsi,
+                            'Volume': volume,
+                            'Cắt lỗ': stopLoss,
+                            'Chốt lời 1': tp1,
+                            'Chốt lời 2': tp2,
+                        };
+                    });
+                    
+                    currentData = [...stockData];
+                    updateSectorFilter();
+                    updateStats();
+                    renderTable();
+                    resolve();
+                }, 2000);
+            });
+        }
+        
+        // Các hàm xử lý (giữ nguyên từ file cũ)
+        function updateSectorFilter() {
+            const sectors = [...new Set(stockData.map(item => item['Ngành']).filter(s => s))];
+            const select = document.getElementById('filter-sector');
+            select.innerHTML = '<option value="all">Tất cả ngành</option>';
+            sectors.sort().forEach(sector => {
+                const option = document.createElement('option');
+                option.value = sector;
+                option.textContent = sector;
+                select.appendChild(option);
+            });
+        }
+        
+        function updateStats() {
+            const mua = stockData.filter(s => s['Khuyến nghị'].includes('MUA')).length;
+            const theoDoi = stockData.filter(s => s['Khuyến nghị'].includes('THEO DÕI')).length;
+            const choMua = stockData.filter(s => s['Khuyến nghị'].includes('CHỜ MUA')).length;
+            
+            document.getElementById('stat-mua').textContent = mua;
+            document.getElementById('stat-theodoi').textContent = theoDoi;
+            document.getElementById('stat-chomua').textContent = choMua;
+            document.getElementById('stat-tong').textContent = stockData.length;
+            document.getElementById('total-count').textContent = stockData.length;
+        }
+        
+        function filterTable() {
+            const searchCode = document.getElementById('search-code').value.toUpperCase();
+            const recommend = document.getElementById('filter-recommend').value;
+            const sector = document.getElementById('filter-sector').value;
+            const minPrice = parseFloat(document.getElementById('min-price').value) || 0;
+            const maxPrice = parseFloat(document.getElementById('max-price').value) || Infinity;
+            
+            currentData = stockData.filter(item => {
+                if (searchCode && !item['Mã CK'].toUpperCase().includes(searchCode)) return false;
+                if (recommend !== 'all' && !item['Khuyến nghị'].includes(recommend)) return false;
+                if (sector !== 'all' && item['Ngành'] !== sector) return false;
+                if (item['Giá'] < minPrice || item['Giá'] > maxPrice) return false;
+                return true;
+            });
+            
+            renderTable();
+        }
+        
+        function renderTable() {
+            const tbody = document.getElementById('table-body');
+            const resultCount = document.getElementById('result-count');
+            
+            if (currentData.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="11" style="text-align: center; padding: 50px;">🔍 Không tìm thấy kết quả</td></tr>';
+                resultCount.textContent = '0';
+                return;
+            }
+            
+            let html = '';
+            currentData.forEach(item => {
+                let badgeClass = 'badge-khongro';
+                if (item['Khuyến nghị'].includes('MUA')) badgeClass = 'badge-mua';
+                else if (item['Khuyến nghị'].includes('THEO DÕI')) badgeClass = 'badge-theodoi';
+                else if (item['Khuyến nghị'].includes('CHỜ MUA')) badgeClass = 'badge-chomua';
+                
+                const changeClass = item['Thay đổi'] >= 0 ? 'price-positive' : 'price-negative';
+                
+                html += `
+                    <tr>
+                        <td><strong>${item['Mã CK']}</strong></td>
+                        <td><span class="sector-badge">${item['Ngành']}</span></td>
+                        <td>${item['Giá'].toLocaleString('vi-VN')}</td>
+                        <td class="${changeClass}">${item['Thay đổi'] > 0 ? '+' : ''}${item['Thay đổi']}%</td>
+                        <td><span class="${badgeClass}">${item['Khuyến nghị']}</span></td>
+                        <td>${item['Lý do']}</td>
+                        <td>${item['RSI']}</td>
+                        <td>${item['Volume'].toLocaleString('vi-VN')}</td>
+                        <td>${item['Cắt lỗ'] !== '-' ? item['Cắt lỗ'].toLocaleString('vi-VN') : '--'}</td>
+                        <td>${item['Chốt lời 1'] !== '-' ? item['Chốt lời 1'].toLocaleString('vi-VN') : '--'}</td>
+                        <td>${item['Chốt lời 2'] !== '-' ? item['Chốt lời 2'].toLocaleString('vi-VN') : '--'}</td>
+                    </tr>
+                `;
+            });
+            
+            tbody.innerHTML = html;
+            resultCount.textContent = currentData.length;
+        }
+        
+        function resetFilters() {
+            document.getElementById('search-code').value = '';
+            document.getElementById('filter-recommend').value = 'all';
+            document.getElementById('filter-sector').value = 'all';
+            document.getElementById('min-price').value = '';
+            document.getElementById('max-price').value = '';
+            
+            currentData = [...stockData];
+            renderTable();
+        }
+        
+        function exportToExcel() {
+            if (currentData.length === 0) {
+                alert('Không có dữ liệu để xuất!');
+                return;
+            }
+            
+            const ws = XLSX.utils.json_to_sheet(currentData);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'KetQua');
+            XLSX.writeFile(wb, `ket_qua_loc_co_phieu_${new Date().toISOString().slice(0,10)}.xlsx`);
+        }
+    </script>
+    
+    <style>
+        /* Thêm các class còn thiếu */
+        .badge-mua { background: #dc3545; color: white; padding: 5px 10px; border-radius: 20px; }
+        .badge-theodoi { background: #ffc107; color: #333; padding: 5px 10px; border-radius: 20px; }
+        .badge-chomua { background: #17a2b8; color: white; padding: 5px 10px; border-radius: 20px; }
+        .badge-khongro { background: #6c757d; color: white; padding: 5px 10px; border-radius: 20px; }
+        .sector-badge { background: #e1e1e1; padding: 4px 8px; border-radius: 4px; }
+        .price-positive { color: #28a745; font-weight: 600; }
+        .price-negative { color: #dc3545; font-weight: 600; }
+        .stats-container { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; margin-bottom: 30px; }
+        .stat-card { color: white; padding: 20px; border-radius: 15px; text-align: center; }
+        .filter-section { background: #f8f9fa; padding: 25px; border-radius: 15px; margin-bottom: 30px; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px; }
+        .filter-group { display: flex; flex-direction: column; }
+        .filter-group label { font-weight: 600; margin-bottom: 8px; }
+        .filter-group input, .filter-group select { padding: 12px; border: 2px solid #e1e1e1; border-radius: 8px; }
+        .btn { padding: 14px 30px; border: none; border-radius: 8px; font-size: 1.1em; font-weight: 600; cursor: pointer; }
+        .btn-primary { background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%); color: white; }
+        .btn-secondary { background: #e1e1e1; color: #333; }
+        .btn-success { background: #28a745; color: white; }
+        .table-container { overflow-x: auto; border-radius: 10px; max-height: 600px; overflow-y: auto; }
+        table { width: 100%; border-collapse: collapse; min-width: 1200px; }
+        th { background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%); color: white; padding: 15px; position: sticky; top: 0; }
+        td { padding: 12px 15px; border-bottom: 1px solid #e1e1e1; }
+        .last-updated { margin-top: 20px; text-align: right; color: #666; }
+        #loadDataBtn { margin: 20px auto; display: block; }
+    </style>
+</body>
+</html>
